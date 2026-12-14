@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Kirkuk 3D Well Completion PBR Viewport</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #090e1a; font-family: 'Segoe UI', system-ui, sans-serif; }
+  #glCanvas { display: block; width: 100%; height: 100%; cursor: grab; }
+  #glCanvas:active { cursor: grabbing; }
+  #hudSvg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+  #hudLabels { position: absolute; inset: 0; pointer-events: none; z-index: 6; overflow: hidden; }
+  .callout-pill {
+    position: absolute;
+    pointer-events: auto;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 7px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    max-width: 245px;
+    border: 1px solid rgba(148,163,184,0.32);
+    background: rgba(11, 17, 32, 0.88);
+    color: #f8fafc;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.42);
+    transition: border-color 140ms ease, transform 140ms ease;
+  }
+  .callout-pill.light {
+    background: rgba(255, 255, 255, 0.94);
+    color: #0f172a;
+    border-color: rgba(100,116,139,0.35);
+    box-shadow: 0 4px 12px rgba(15,23,42,0.12);
+  }
+  .callout-pill.selected {
+    border-color: #f59e0b;
+    box-shadow: 0 0 0 1px #f59e0b, 0 6px 18px rgba(245,158,11,0.28);
+  }
+  .callout-pill:hover { transform: scale(1.03); border-color: #fbbf24; }
+  .pill-dot { width: 8px; height: 8px; border-radius: 3px; flex-shrink: 0; }
+  .pill-text { overflow: hidden; text-overflow: ellipsis; }
+  .pill-depth { opacity: 0.72; font-weight: 500; font-size: 10px; margin-left: 3px; }
+  .depth-tick {
+    position: absolute;
+    left: 14px;
+    font-size: 10px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: rgba(148,163,184,0.85);
+    pointer-events: none;
+  }
+  .depth-tick.light { color: rgba(51,65,85,0.85); }
+</style>
+</head>
+<body>
+  <canvas id="glCanvas"></canvas>
+  <svg id="hudSvg"></svg>
+  <div id="hudLabels"></div>
+
+<script src="three.min.js"></script>
+<script>
+(function() {
+  'use strict';
+
+  const canvas = document.getElementById('glCanvas');
+  const hudSvg = document.getElementById('hudSvg');
+  const hudLabels = document.getElementById('hudLabels');
+
+  // --- Renderer (PBR + Local Clipping + Shadows + Crisp Pixel Ratio) ---
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: false,
+    preserveDrawingBuffer: true
+  });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.localClippingEnabled = true;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.18;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x090e1a);
+
+  const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 600);
+
+  // --- Procedural Studio HDRI Environment Map for realistic metallic casing reflections ---
+  function buildStudioEnvMap() {
+    const envScene = new THREE.Scene();
+    envScene.background = new THREE.Color(0x162033);
+    const panelGeo = new THREE.PlaneGeometry(24, 14);
+    const lightPanels = [
+      { pos: [14, 10, 14], rot: [0, -Math.PI/4, 0], col: 0xfff8eb },
+      { pos: [-16, 6, 10], rot: [0, Math.PI/3, 0], col: 0x7dd3fc },
+      { pos: [0, 18, -10], rot: [Math.PI/3, 0, 0], col: 0xfde68a },
+      { pos: [0, -14, 12], rot: [-Math.PI/3, 0, 0], col: 0x334155 }
+    ];
+    for (const p of lightPanels) {
+      const m = new THREE.Mesh(panelGeo, new THREE.MeshBasicMaterial({ color: p.col, side: THREE.DoubleSide }));
+      m.position.set(...p.pos);
+      m.rotation.set(...p.rot);
+      envScene.add(m);
+    }
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    const rt = pmrem.fromScene(envScene, 0.04);
+    pmrem.dispose();
+    return rt.texture;
+  }
+  scene.environment = buildStudioEnvMap();
+
+  // --- 3-Point Studio Lighting Rig ---
+  const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 0.72);
+  scene.add(hemiLight);
+  const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.35);
+  keyLight.position.set(22, 28, 30);
+  scene.add(keyLight);
+  const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.85);
+  rimLight.position.set(-28, 10, -16);
+  scene.add(rimLight);
+  const fillLight = new THREE.DirectionalLight(0xfef3c7, 0.45);
+  fillLight.position.set(0, -18, 22);
+  scene.add(fillLight);
+
+  // Surgical 180-degree cutaway clipping plane (slices front Z > 0 half open cleanly!)
+  const cutawayPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0.0);
+
+  // Scene root groups
+  const wellGroup = new THREE.Group();
+  const flowGroup = new THREE.Group();
+  const waveGroup = new THREE.Group();
+  scene.add(wellGroup, flowGroup, waveGroup);
+
+  // --- Smooth Damped CAD Orbit/Pan/Zoom Camera Controller ---
+  const camState = {
+    target: new THREE.Vector3(0, -16, 0),
+    desiredTarget: new THREE.Vector3(0, -16, 0),
+    radius: 42,
+    desiredRadius: 42,
+    theta: 0.34,
+    desiredTheta: 0.34,
+    phi: 1.36,
+    desiredPhi: 1.36,
+    isDragging: false,
+    dragButton: 0,
+    lastX: 0,
+    lastY: 0,
+    movedDist: 0
+  };
+
+  function updateCameraTransform(snap) {
+    const k = snap ? 1.0 : 0.14;
+    camState.target.lerp(camState.desiredTarget, k);
+    camState.radius += (camState.desiredRadius - camState.radius) * k;
+    camState.theta += (camState.desiredTheta - camState.theta) * k;
+    camState.phi += (camState.desiredPhi - camState.phi) * k;
+
+    const sinPhi = Math.sin(camState.phi);
+    camera.position.set(
+      camState.target.x + camState.radius * sinPhi * Math.sin(camState.theta),
+      camState.target.y + camState.radius * Math.cos(camState.phi),
+      camState.target.z + camState.radius * sinPhi * Math.cos(camState.theta)
+    );
+    camera.lookAt(camState.target);
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    camState.isDragging = true;
+    camState.dragButton = e.button;
+    camState.lastX = e.clientX;
+    camState.lastY = e.clientY;
+    camState.movedDist = 0;
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!camState.isDragging) return;
+    const dx = e.clientX - camState.lastX;
+    const dy = e.clientY - camState.lastY;
+    camState.lastX = e.clientX;
+    camState.lastY = e.clientY;
+    camState.movedDist += Math.hypot(dx, dy);
+
+    if (camState.dragButton === 2 || e.shiftKey) {
+      // Pan
+      const panScale = camState.desiredRadius * 0.0014;
+      const right = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 0);
+      const up = new THREE.Vector3().setFromMatrixColumn(camera.matrix, 1);
+      camState.desiredTarget.addScaledVector(right, -dx * panScale);
+      camState.desiredTarget.addScaledVector(up, dy * panScale);
+    } else {
+      // Orbit
+      camState.desiredTheta -= dx * 0.0075;
+      camState.desiredPhi = Math.max(0.18, Math.min(Math.PI - 0.18, camState.desiredPhi - dy * 0.0075));
+    }
+  });
+
+  canvas.addEventListener('pointerup', (e) => {
+    const wasClick = camState.movedDist < 5 && camState.dragButton === 0;
+    camState.isDragging = false;
+    if (wasClick) handlePick3D(e.clientX, e.clientY);
+  });
+
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY > 0 ? 1.10 : 0.90;
+    camState.desiredRadius = Math.max(6, Math.min(140, camState.desiredRadius * factor));
+  }, { passive: false });
+
+  // --- Procedural PBR Textures (Brushed Steel, Concrete Cement, Rock Lithology) ---
+  function createBrushedSteelTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#c8d2dc';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 2) {
+      const v = 185 + Math.floor(Math.sin(y * 0.35) * 18 + (Math.random() - 0.5) * 20);
+      ctx.fillStyle = `rgb(${v},${v+4},${v+9})`;
+      ctx.fillRect(0, y, 256, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 6);
+    return tex;
+  }
+
+  function createCementTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 4200; i++) {
+      const x = Math.random() * 256;
+      const y = Math.random() * 256;
+      const v = 155 + Math.floor(Math.random() * 75);
+      ctx.fillStyle = `rgb(${v},${v},${v-4})`;
+      ctx.fillRect(x, y, 2, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 8);
+    return tex;
+  }
+
+  function createRockTexture(reservoir, hexColor) {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    const col = new THREE.Color(hexColor || '#b45309');
+    const r0 = Math.round(col.r * 255), g0 = Math.round(col.g * 255), b0 = Math.round(col.b * 255);
+    ctx.fillStyle = `rgb(${r0},${g0},${b0})`;
+    ctx.fillRect(0, 0, 256, 256);
+
+    const rockType = (reservoir && reservoir.rockType) || 'FracturedCarbonate';
+    const phi = Math.min(40, Math.max(2, (reservoir && reservoir.porosityPercent) || 20));
+    const perm = Math.max(1, (reservoir && reservoir.permeabilityMd) || 150);
+
+    // Sedimentary strata bands
+    for (let y = 0; y < 256; y += 4) {
+      const wave = rockType === 'ShalySandstone' ? Math.sin(y * 0.25) * 32 : Math.sin(y * 0.12) * 14;
+      ctx.fillStyle = `rgba(${wave > 0 ? 255 : 0},${wave > 0 ? 240 : 0},${wave > 0 ? 200 : 0},${Math.abs(wave)/240})`;
+      ctx.fillRect(0, y, 256, 4);
+    }
+
+    // Porosity-driven pores / vugs
+    const poreCount = Math.round(90 + (phi / 35) * 480);
+    const maxR = rockType === 'VuggyDolomite' ? 5.5 : (rockType === 'UnconsolidatedSandstone' ? 2.8 : 3.5);
+    ctx.fillStyle = 'rgba(20, 14, 10, 0.55)';
+    for (let i = 0; i < poreCount; i++) {
+      ctx.beginPath();
+      ctx.arc(Math.random() * 256, Math.random() * 256, 0.8 + Math.random() * maxR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Permeability-driven glowing fracture network for fractured carbonates
+    if (rockType === 'FracturedCarbonate' || rockType === 'TightCarbonate') {
+      const fCount = Math.round(5 + Math.log10(perm) * 4);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+      ctx.lineWidth = perm > 300 ? 2.2 : 1.3;
+      for (let f = 0; f < fCount; f++) {
+        let x = Math.random() * 256, y = Math.random() * 256;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for (let s = 0; s < 10; s++) {
+          x += (Math.random() - 0.5) * 42;
+          y += (Math.random() - 0.35) * 38;
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 3);
+    return tex;
+  }
+
+  const steelTex = createBrushedSteelTexture();
+  const cementTex = createCementTexture();
+
+  // --- State ---
+  let currentPayload = null;
+  let selectableMeshes = [];
+  let labelAnchors = [];
+  let depthTicks = [];
+  let flowSpheres = [];
+  let waveRings = [];
+  let trajectoryCurve = null;
+  let sceneBounds = { centerY: -18, resCenter: new THREE.Vector3(0, -30, 0), height: 36, maxX: 0 };
+
+  // Smart Piecewise Vertical Scale: compresses empty upper pipe (0 -> splitMd) into top 34%
+  // and expands the downhole completion & pay zone (splitMd -> totalDepth) into 66% (25 world units!)
+  let depthMapper = { smart: true, splitMd: 1000, totalDepth: 2000, upperWorldH: 13.0, lowerWorldH: 25.0 };
+
+  function mapVerticalDepthToY(depthMeters) {
+    if (depthMeters <= 0) return -depthMeters * 0.06;
+    if (!depthMapper.smart || depthMapper.splitMd <= 50 || depthMapper.splitMd >= depthMapper.totalDepth - 20) {
+      const totalH = depthMapper.upperWorldH + depthMapper.lowerWorldH;
+      return -(depthMeters / Math.max(1, depthMapper.totalDepth)) * totalH;
+    }
+    if (depthMeters <= depthMapper.splitMd) {
+      return -(depthMeters / depthMapper.splitMd) * depthMapper.upperWorldH;
+    }
+    const frac = (depthMeters - depthMapper.splitMd) / Math.max(1, depthMapper.totalDepth - depthMapper.splitMd);
+    return -(depthMapper.upperWorldH + frac * depthMapper.lowerWorldH);
+  }
+
+  function sampleTrajectory(traj, mdMeters, m2w) {
+    if (!traj || traj.length < 2) {
+      return new THREE.Vector3(0, mapVerticalDepthToY(mdMeters), 0);
+    }
+    if (mdMeters <= traj[0].md) return new THREE.Vector3(traj[0].hd * m2w, mapVerticalDepthToY(traj[0].tvd), 0);
+    for (let i = 0; i < traj.length - 1; i++) {
+      const a = traj[i], b = traj[i + 1];
+      if (mdMeters <= b.md) {
+        const t = (mdMeters - a.md) / Math.max(1e-5, b.md - a.md);
+        const tvd = a.tvd + t * (b.tvd - a.tvd);
+        const hd = a.hd + t * (b.hd - a.hd);
+        return new THREE.Vector3(hd * m2w, mapVerticalDepthToY(tvd), 0);
+      }
+    }
+    const last = traj[traj.length - 1];
+    return new THREE.Vector3(last.hd * m2w, mapVerticalDepthToY(last.tvd), 0);
+  }
+
+  // Build watertight hollow cylinder via LatheGeometry (clean smooth normals, zero Z-fighting!)
+  function createHollowPipeGeometry(outerR, innerR, height, radialSegs) {
+    if (innerR <= 0.02 || innerR >= outerR - 0.02) {
+      return new THREE.CylinderGeometry(outerR, outerR, height, radialSegs, 1, false);
+    }
+    const halfH = height * 0.5;
+    const pts = [
+      new THREE.Vector2(innerR, -halfH),
+      new THREE.Vector2(outerR, -halfH),
+      new THREE.Vector2(outerR, halfH),
+      new THREE.Vector2(innerR, halfH),
+      new THREE.Vector2(innerR, -halfH)
+    ];
+    return new THREE.LatheGeometry(pts, radialSegs);
+  }
+
+  // Build detailed Christmas Tree wellhead assembly
+  function buildChristmasTreeMesh(el, baseR, mat) {
+    const g = new THREE.Group();
+    const metalDark = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.28 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.7, roughness: 0.3 });
+
+    // Base flange + casing head spool
+    const flange1 = new THREE.Mesh(new THREE.CylinderGeometry(baseR * 1.15, baseR * 1.25, 0.55, 28), metalDark);
+    flange1.position.y = 0.28;
+    const spool = new THREE.Mesh(new THREE.CylinderGeometry(baseR * 0.55, baseR * 0.65, 2.2, 24), mat);
+    spool.position.y = 1.5;
+    const topFlange = new THREE.Mesh(new THREE.CylinderGeometry(baseR * 0.85, baseR * 0.85, 0.32, 24), metalDark);
+    topFlange.position.y = 2.65;
+
+    // Cross block & dual wing arms
+    const wing = new THREE.Mesh(new THREE.CylinderGeometry(baseR * 0.26, baseR * 0.26, baseR * 3.1, 18), mat);
+    wing.rotation.z = Math.PI * 0.5;
+    wing.position.y = 1.95;
+
+    // Wing handwheels
+    for (const s of [-1, 1]) {
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(baseR * 0.38, baseR * 0.08, 10, 20), wheelMat);
+      wheel.rotation.y = Math.PI * 0.5;
+      wheel.position.set(s * baseR * 1.62, 1.95, 0);
+      g.add(wheel);
+    }
+
+    // Swab bonnet + gauge cap
+    const bonnet = new THREE.Mesh(new THREE.CylinderGeometry(baseR * 0.32, baseR * 0.45, 0.9, 20), mat);
+    bonnet.position.y = 3.2;
+    const gauge = new THREE.Mesh(new THREE.SphereGeometry(baseR * 0.25, 16, 12), wheelMat);
+    gauge.position.y = 3.85;
+
+    g.add(flange1, spool, topFlange, wing, bonnet, gauge);
+    g.traverse((obj) => { if (obj.isMesh) obj.userData.elementId = el.id; });
+    return g;
+  }
+
+  // --- Main Scene Builder (called from C# whenever preset/colors/depths/rock change) ---
+  window.loadCompletionScene = function(payload, resetCamera) {
+    currentPayload = payload;
+    const isDark = payload.isDarkTheme !== false;
+    scene.background = new THREE.Color(isDark ? 0x090e1a : 0xe8eef5);
+
+    // Clear previous meshes
+    while (wellGroup.children.length) wellGroup.remove(wellGroup.children[0]);
+    while (flowGroup.children.length) flowGroup.remove(flowGroup.children[0]);
+    while (waveGroup.children.length) waveGroup.remove(waveGroup.children[0]);
+    selectableMeshes = [];
+    labelAnchors = [];
+    depthTicks = [];
+    flowSpheres = [];
+    waveRings = [];
+
+    const totalDepth = Math.max(200, payload.totalDepthMeters || 1200);
+    const sceneHeight = 38.0;
+    const m2w = sceneHeight / totalDepth;
+
+    // Automatically detect where the downhole completion hardware starts so it gets 66% of the 3D height!
+    const keyTools = (payload.elements || []).filter(e =>
+      ['Packer','Perforation','SandControl','ArtificialLift','FlowControl','Formation','Liner'].includes(e.category) &&
+      e.topDepthMeters > totalDepth * 0.25
+    );
+    let splitMd = keyTools.length > 0
+      ? Math.min(...keyTools.map(e => e.topDepthMeters)) - Math.max(40, totalDepth * 0.03)
+      : (payload.reservoirTopMeters || totalDepth * 0.8) - 80;
+    splitMd = Math.max(totalDepth * 0.20, Math.min(totalDepth * 0.92, splitMd));
+    depthMapper = {
+      smart: payload.smartScale !== false && !payload.isHorizontal,
+      splitMd: splitMd,
+      totalDepth: totalDepth,
+      upperWorldH: 13.0,
+      lowerWorldH: 25.0
+    };
+    const radScale = 0.48 * Math.max(0.6, Math.min(2.6, payload.radialMagnification || 1.45));
+    const explode = Math.max(0, Math.min(1, payload.explodedViewFactor || 0));
+    const cutaway = payload.cutawayEnabled !== false;
+    const clipPlanes = cutaway ? [cutawayPlane] : [];
+
+    // Build smooth 3D trajectory curve for horizontal / vertical flow particles
+    const curvePts = [];
+    for (let i = 0; i <= 24; i++) {
+      curvePts.push(sampleTrajectory(payload.trajectory, (totalDepth * i) / 24, m2w));
+    }
+    trajectoryCurve = new THREE.CatmullRomCurve3(curvePts);
+
+    // Surface wellpad disk & grid
+    const padGeo = new THREE.CylinderGeometry(radScale * 13.5, radScale * 14.0, 0.35, 40);
+    const padMat = new THREE.MeshStandardMaterial({
+      color: isDark ? 0x1e293b : 0xcbd5e1,
+      roughness: 0.85,
+      metalness: 0.15,
+      clippingPlanes: clipPlanes
+    });
+    const pad = new THREE.Mesh(padGeo, padMat);
+    pad.position.y = -0.18;
+    wellGroup.add(pad);
+
+    // Enforce clean non-overlapping visual radial hierarchy (eliminates ALL Z-fighting!)
+    const visibleEls = (payload.elements || []).filter(e => e.isVisible);
+
+    // Strictly non-overlapping concentric radial slots (ZERO Z-fighting between strings!)
+    function getVisualRadii(el) {
+      const cat = el.category;
+      const kind = el.kind;
+      let outR, inR;
+
+      if (kind === 'SurfaceCasing') {
+        outR = 5.95 * radScale; inR = 5.35 * radScale;
+      } else if (kind === 'IntermediateCasing') {
+        outR = 5.05 * radScale; inR = 4.50 * radScale;
+      } else if (cat === 'Cement') {
+        outR = 4.30 * radScale; inR = 3.62 * radScale;
+      } else if (kind === 'ProductionCasing') {
+        outR = 3.55 * radScale; inR = 3.08 * radScale;
+      } else if (cat === 'Formation') {
+        outR = 11.8 * radScale; inR = 4.36 * radScale;
+      } else if (cat === 'Packer' || kind === 'GravelPack') {
+        outR = 3.02 * radScale; inR = 1.72 * radScale;
+      } else if (cat === 'Liner' || kind === 'WireWrappedScreen') {
+        outR = 2.45 * radScale; inR = 2.02 * radScale;
+      } else if (kind === 'EspPowerCable') {
+        outR = 0.36 * radScale; inR = 0;
+      } else if (cat === 'ArtificialLift' && kind !== 'GasLiftMandrel') {
+        outR = 2.25 * radScale; inR = 0;
+      } else if (kind === 'GasLiftMandrel' || kind === 'SubsurfaceSafetyValve' || kind === 'SlidingSideDoor' || kind === 'BlastJoint' || kind === 'LandingNipple') {
+        outR = 2.15 * radScale; inR = 1.25 * radScale;
+      } else if (cat === 'Tubing') {
+        outR = 1.65 * radScale; inR = 1.22 * radScale;
+      } else {
+        outR = Math.max(0.35, (el.outerDiameterInches * 0.5) * radScale);
+        inR = el.innerDiameterInches > 0 ? Math.max(0.15, outR - 0.32) : 0;
+      }
+
+      // Exploded view radial separation
+      const rank = cat === 'Formation' ? 4 : (kind === 'SurfaceCasing' ? 3 : (kind === 'IntermediateCasing' || cat === 'Cement' ? 2 : (kind === 'ProductionCasing' ? 1 : 0)));
+      const boost = explode * rank * 2.4;
+      return { outR: outR + boost, inR: inR > 0 ? inR + boost : 0, boost };
+    }
+
+    for (const el of visibleEls) {
+      const isSelected = payload.selectedElementId && el.id === payload.selectedElementId;
+      const { outR, inR, boost } = getVisualRadii(el);
+      const useCut = cutaway && el.cutawayEligible;
+      const elClip = useCut ? [cutawayPlane] : [];
+
+      const baseColor = new THREE.Color(el.colorHex || '#38bdf8');
+      let mat;
+      if (el.category === 'Formation') {
+        const rockTex = createRockTexture(payload.reservoir, el.colorHex);
+        mat = new THREE.MeshStandardMaterial({
+          map: rockTex,
+          roughness: 0.90,
+          metalness: 0.04,
+          transparent: el.opacity < 0.98,
+          opacity: Math.max(0.32, el.opacity),
+          side: THREE.DoubleSide,
+          clippingPlanes: elClip,
+          emissive: isSelected ? new THREE.Color(0xf59e0b) : new THREE.Color(0x000000),
+          emissiveIntensity: isSelected ? 0.35 : 0.0
+        });
+      } else if (el.category === 'Cement') {
+        mat = new THREE.MeshStandardMaterial({
+          color: baseColor,
+          map: cementTex,
+          roughness: 0.92,
+          metalness: 0.04,
+          transparent: el.opacity < 0.98,
+          opacity: el.opacity,
+          side: THREE.DoubleSide,
+          clippingPlanes: elClip,
+          emissive: isSelected ? new THREE.Color(0xf59e0b) : new THREE.Color(0x000000),
+          emissiveIntensity: isSelected ? 0.35 : 0.0
+        });
+      } else {
+        const isSteel = ['Casing','Tubing','Liner','Wellhead','ArtificialLift','FlowControl'].includes(el.category);
+        mat = new THREE.MeshStandardMaterial({
+          color: baseColor,
+          map: isSteel ? steelTex : null,
+          metalness: isSteel ? 0.72 : 0.25,
+          roughness: isSteel ? 0.26 : 0.55,
+          transparent: el.opacity < 0.98,
+          opacity: el.opacity,
+          side: THREE.DoubleSide,
+          clippingPlanes: elClip,
+          emissive: isSelected ? new THREE.Color(0xfbbf24) : new THREE.Color(0x000000),
+          emissiveIntensity: isSelected ? 0.45 : 0.0
+        });
+      }
+
+      const topPt = sampleTrajectory(payload.trajectory, Math.max(0, el.topDepthMeters), m2w);
+      const botPt = sampleTrajectory(payload.trajectory, Math.max(el.topDepthMeters + 2, el.bottomDepthMeters), m2w);
+      const midMd = el.category === 'Wellhead' ? 0 : (el.topDepthMeters + el.bottomDepthMeters) * 0.5;
+      const midPt = el.category === 'Wellhead' ? new THREE.Vector3(0, 2.2, 0) : sampleTrajectory(payload.trajectory, midMd, m2w);
+
+      // Lateral offset (dual strings or ESP cable)
+      const offR = (el.radialOffsetInches || 0) * radScale;
+      const offAng = ((el.radialOffsetAngleDeg || 0) * Math.PI) / 180;
+      const offVec = new THREE.Vector3(Math.cos(offAng) * offR, 0, Math.sin(offAng) * offR);
+
+      if (el.kind === 'ChristmasTree') {
+        const tree = buildChristmasTreeMesh(el, Math.max(1.6, radScale * 3.8), mat);
+        wellGroup.add(tree);
+        tree.traverse(o => { if (o.isMesh) selectableMeshes.push(o); });
+      } else if (el.kind === 'PerforationZone') {
+        // Real recessed perforation tunnels piercing cleanly outward through casing + cement into rock
+        const perfGroup = new THREE.Group();
+        const tunnelMat = new THREE.MeshStandardMaterial({
+          color: baseColor,
+          emissive: baseColor,
+          emissiveIntensity: isSelected ? 0.85 : 0.45,
+          roughness: 0.4,
+          metalness: 0.2
+        });
+        const entryMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
+        const shots = 16;
+        const startR = 3.12 * radScale;
+        const len = 5.4 * radScale;
+        for (let s = 0; s < shots; s++) {
+          const md = el.topDepthMeters + ((s + 0.5) / shots) * (el.bottomDepthMeters - el.topDepthMeters);
+          const p = sampleTrajectory(payload.trajectory, md, m2w);
+          // Place alternating left/right/back tunnels along the cutaway cross-section (Z <= 0)
+          const degs = [0, 180, -35, -145, -70, -110];
+          const ang = (degs[s % degs.length]) * Math.PI / 180;
+          const dir = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang));
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(0.26, len, 12), tunnelMat);
+          cone.position.copy(p).addScaledVector(dir, startR + len * 0.5);
+          cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+          cone.userData.elementId = el.id;
+          perfGroup.add(cone);
+          selectableMeshes.push(cone);
+
+          const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.30, 0.14, 12), entryMat);
+          hole.position.copy(p).addScaledVector(dir, startR);
+          hole.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+          perfGroup.add(hole);
+        }
+        wellGroup.add(perfGroup);
+      } else if (payload.isHorizontal && payload.trajectory && payload.trajectory.length >= 2) {
+        // Curved 3D tubular following horizontal trajectory
+        const segPts = [];
+        for (let s = 0; s <= 24; s++) {
+          const md = el.topDepthMeters + ((el.bottomDepthMeters - el.topDepthMeters) * s) / 24;
+          segPts.push(sampleTrajectory(payload.trajectory, md, m2w).add(offVec));
+        }
+        const subCurve = new THREE.CatmullRomCurve3(segPts);
+        const tubeGeo = new THREE.TubeGeometry(subCurve, 32, outR, 24, false);
+        const mesh = new THREE.Mesh(tubeGeo, mat);
+        mesh.userData.elementId = el.id;
+        wellGroup.add(mesh);
+        selectableMeshes.push(mesh);
+      } else {
+        // High-detail vertical hollow pipe / equipment
+        const h = Math.max(0.5, Math.abs(topPt.y - botPt.y));
+        const geo = createHollowPipeGeometry(outR, inR, h, 36);
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(offVec.x, (topPt.y + botPt.y) * 0.5, offVec.z);
+        mesh.userData.elementId = el.id;
+        wellGroup.add(mesh);
+        selectableMeshes.push(mesh);
+
+        // Mechanical Realism Accents:
+        if (el.category === 'Casing') {
+          // Beveled chrome casing shoe at bottom
+          const shoe = new THREE.Mesh(
+            new THREE.CylinderGeometry(outR * 1.04, outR * 0.90, 0.45, 32),
+            new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.2, clippingPlanes: elClip })
+          );
+          shoe.position.set(offVec.x, botPt.y + 0.22, offVec.z);
+          wellGroup.add(shoe);
+        } else if (el.category === 'Packer') {
+          // 3 elastomeric rubber sealing rings + steel slip cones
+          const rubberMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.88, metalness: 0.1 });
+          for (const f of [-0.28, 0, 0.28]) {
+            const ring = new THREE.Mesh(new THREE.TorusGeometry(outR * 1.02, 0.14, 10, 28), rubberMat);
+            ring.rotation.x = Math.PI * 0.5;
+            ring.position.set(offVec.x, (topPt.y + botPt.y) * 0.5 + h * f, offVec.z);
+            wellGroup.add(ring);
+          }
+        } else if (el.category === 'Tubing') {
+          // Machined tubing collars along string
+          const collarMat = new THREE.MeshStandardMaterial({ color: 0xb45309, metalness: 0.8, roughness: 0.25 });
+          for (let cIdx = 1; cIdx <= 5; cIdx++) {
+            const cy = topPt.y - (h * cIdx) / 6;
+            const collar = new THREE.Mesh(new THREE.CylinderGeometry(outR * 1.14, outR * 1.14, 0.24, 20), collarMat);
+            collar.position.set(offVec.x, cy, offVec.z);
+            wellGroup.add(collar);
+          }
+        } else if (el.kind === 'WireWrappedScreen' || el.kind === 'SlottedLiner') {
+          const ribMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.9, roughness: 0.2 });
+          for (let rIdx = 1; rIdx <= 8; rIdx++) {
+            const ry = topPt.y - (h * rIdx) / 9;
+            const rib = new THREE.Mesh(new THREE.TorusGeometry(outR * 1.02, 0.06, 8, 24), ribMat);
+            rib.rotation.x = Math.PI * 0.5;
+            rib.position.set(offVec.x, ry, offVec.z);
+            wellGroup.add(rib);
+          }
+        }
+      }
+
+      if (payload.showAllLabels && el.showLabel) {
+        labelAnchors.push({
+          id: el.id,
+          name: el.name,
+          depthText: el.depthBadge || '',
+          colorHex: el.colorHex || '#38bdf8',
+          worldPos: midPt.clone().add(offVec),
+          outR
+        });
+      }
+    }
+
+    // Oil-Water Contact (OWC) translucent cyan horizon at reservoir bottom
+    const owcY = mapVerticalDepthToY(payload.reservoirBottomMeters || totalDepth * 0.92);
+    const owc = new THREE.Mesh(
+      new THREE.CylinderGeometry(radScale * 13.0, radScale * 13.0, 0.14, 36),
+      new THREE.MeshStandardMaterial({ color: 0x06b6d4, transparent: true, opacity: 0.28, roughness: 0.2, clippingPlanes: clipPlanes })
+    );
+    owc.position.y = owcY;
+    wellGroup.add(owc);
+    if (depthMapper.smart) {
+      const brkY = mapVerticalDepthToY(depthMapper.splitMd);
+      const brkMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.45 });
+      const brkRing = new THREE.Mesh(new THREE.TorusGeometry(radScale * 6.5, 0.05, 8, 40), brkMat);
+      brkRing.rotation.x = Math.PI * 0.5;
+      brkRing.position.y = brkY;
+      wellGroup.add(brkRing);
+    }
+
+    // Depth tick world anchors
+    const maxTvd = (payload.trajectory && payload.trajectory.length)
+      ? Math.max(...payload.trajectory.map(t => t.tvd))
+      : totalDepth;
+    const tickDepths = depthMapper.smart
+      ? [0, depthMapper.splitMd * 0.5, depthMapper.splitMd,
+         depthMapper.splitMd + (maxTvd - depthMapper.splitMd) * 0.25,
+         depthMapper.splitMd + (maxTvd - depthMapper.splitMd) * 0.50,
+         depthMapper.splitMd + (maxTvd - depthMapper.splitMd) * 0.75,
+         maxTvd]
+      : [0, maxTvd/6, maxTvd*2/6, maxTvd*3/6, maxTvd*4/6, maxTvd*5/6, maxTvd];
+    for (const dm of tickDepths) {
+      const disp = payload.depthUnit === 'Feet' ? `${Math.round(dm * 3.28084).toLocaleString()} ft` : `${Math.round(dm).toLocaleString()} m`;
+      depthTicks.push({ worldPos: new THREE.Vector3(-radScale * 14, mapVerticalDepthToY(dm), 0), label: disp });
+    }
+
+    // Build GPU Flow Particles (spheres reused every frame — ZERO mesh allocation!)
+    const pCount = Math.min(28, Math.max(12, Math.round(12 + Math.log10(Math.max(1, (payload.reservoir && payload.reservoir.permeabilityMd) || 100)) * 5)));
+    const pColor = payload.flowDirection === 'InjectionDownward' ? 0x38bdf8 : 0xfbbf24;
+    const pMat = new THREE.MeshStandardMaterial({ color: pColor, emissive: pColor, emissiveIntensity: 0.85, roughness: 0.2 });
+    const pGeo = new THREE.SphereGeometry(Math.max(0.28, radScale * 0.42), 12, 10);
+    for (let i = 0; i < pCount; i++) {
+      const sp = new THREE.Mesh(pGeo, pMat);
+      sp.userData.offset = i / pCount;
+      flowGroup.add(sp);
+      flowSpheres.push(sp);
+    }
+
+    // Build 3D Hydraulic Diffusivity Pressure-Wave Isobar Rings
+    const resMidMd = payload.isHorizontal && payload.trajectory && payload.trajectory.length
+      ? payload.trajectory[payload.trajectory.length - 1].md * 0.78
+      : ((payload.reservoirTopMeters || totalDepth * 0.85) + (payload.reservoirBottomMeters || totalDepth * 0.95)) * 0.5;
+    const resCenter = sampleTrajectory(payload.trajectory, resMidMd, m2w);
+    for (let i = 0; i < 4; i++) {
+      const ringMat = new THREE.MeshStandardMaterial({
+        color: 0x06b6d4, emissive: 0x06b6d4, emissiveIntensity: 0.65,
+        transparent: true, opacity: 0.65, roughness: 0.2
+      });
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.0, 0.08, 10, 48), ringMat);
+      ring.rotation.x = Math.PI * 0.5;
+      ring.position.copy(resCenter);
+      ring.userData.offset = i / 4;
+      waveGroup.add(ring);
+      waveRings.push(ring);
+    }
+
+    // Compute hero framing bounds
+    const maxX = (payload.trajectory && payload.trajectory.length)
+      ? Math.max(...payload.trajectory.map(t => t.hd)) * m2w
+      : 0;
+    sceneBounds = { centerY: -sceneHeight * 0.48, resCenter, height: sceneHeight, maxX };
+
+    if (resetCamera) {
+      window.setCameraPreset('Isometric', true);
+    }
+  };
+
+  window.setCameraPreset = function(name, snap) {
+    const cx = sceneBounds.maxX * 0.35;
+    const cy = sceneBounds.centerY;
+    const hScale = sceneBounds.maxX > 4 ? 1.25 : 1.0;
+
+    if (name === 'Front') {
+      camState.desiredTarget.set(cx, cy, 0);
+      camState.desiredTheta = 0.0;
+      camState.desiredPhi = 1.54;
+      camState.desiredRadius = 40 * hScale;
+    } else if (name === 'Reservoir') {
+      camState.desiredTarget.copy(sceneBounds.resCenter);
+      camState.desiredTheta = 0.35;
+      camState.desiredPhi = 1.32;
+      camState.desiredRadius = 22;
+    } else if (name === 'Wellhead') {
+      camState.desiredTarget.set(0, 1.5, 0);
+      camState.desiredTheta = 0.45;
+      camState.desiredPhi = 1.25;
+      camState.desiredRadius = 15;
+    } else if (name === 'Top') {
+      camState.desiredTarget.set(cx, cy * 0.3, 0);
+      camState.desiredTheta = 0.0;
+      camState.desiredPhi = 0.22;
+      camState.desiredRadius = 38;
+    } else { // Hero Isometric — well fills 75% of viewport cleanly!
+      camState.desiredTarget.set(cx, cy, 0);
+      camState.desiredTheta = 0.36;
+      camState.desiredPhi = 1.36;
+      camState.desiredRadius = 42 * hScale;
+    }
+    if (snap) updateCameraTransform(true);
+  };
+
+  window.focusElementById = function(id) {
+    const a = labelAnchors.find(x => x.id === id);
+    if (!a) return;
+    camState.desiredTarget.copy(a.worldPos);
+    camState.desiredRadius = 19;
+  };
+
+  // --- Raycast Click-to-Select in 3D ---
+  const raycaster = new THREE.Raycaster();
+  function handlePick3D(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const mouse = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1
+    );
+    raycaster.setFromCamera(mouse, camera);
+    const hits = raycaster.intersectObjects(selectableMeshes, false);
+    if (hits.length > 0 && hits[0].object.userData.elementId) {
+      notifyHostSelect(hits[0].object.userData.elementId);
+    }
+  }
+
+  function notifyHostSelect(elementId) {
+    if (window.chrome && window.chrome.webview) {
+      window.chrome.webview.postMessage(JSON.stringify({ type: 'selectElement', id: elementId }));
+    }
+  }
+
+  // --- Zero-Glitch 2D Screen-Space HUD Callout & Depth Ruler Projection ---
+  function renderHudOverlay() {
+    const w = window.innerWidth, h = window.innerHeight;
+    hudSvg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    hudSvg.innerHTML = '';
+    hudLabels.innerHTML = '';
+    if (!currentPayload) return;
+
+    const isLight = currentPayload.isDarkTheme === false;
+    const projVec = new THREE.Vector3();
+
+    // 1. Depth ticks along far-left edge
+    for (const dt of depthTicks) {
+      projVec.copy(dt.worldPos).project(camera);
+      if (projVec.z > 1) continue;
+      const sy = (-projVec.y * 0.5 + 0.5) * h;
+      if (sy < 54 || sy > h - 54) continue;
+
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', '4'); line.setAttribute('x2', '12');
+      line.setAttribute('y1', sy.toFixed(1)); line.setAttribute('y2', sy.toFixed(1));
+      line.setAttribute('stroke', isLight ? '#475569' : '#64748b');
+      line.setAttribute('stroke-width', '1.4');
+      hudSvg.appendChild(line);
+
+      const div = document.createElement('div');
+      div.className = 'depth-tick' + (isLight ? ' light' : '');
+      div.style.top = `${sy - 7}px`;
+      div.textContent = dt.label;
+      hudLabels.appendChild(div);
+    }
+
+    if (!currentPayload.showAllLabels) return;
+
+    // 2. Project element anchors and run left/right vertical anti-overlap solver
+    const left = [], right = [];
+    for (let i = 0; i < labelAnchors.length; i++) {
+      const a = labelAnchors[i];
+      projVec.copy(a.worldPos).project(camera);
+      if (projVec.z > 1) continue;
+      const sx = (projVec.x * 0.5 + 0.5) * w;
+      const sy = (-projVec.y * 0.5 + 0.5) * h;
+      if (sy < 52 || sy > h - 56) continue;
+      const item = { anchor: a, sx, sy, y: sy, isRight: i % 2 === 0 };
+      if (item.isRight) right.push(item); else left.push(item);
+    }
+
+    function solveColumn(arr) {
+      arr.sort((a, b) => a.sy - b.sy);
+      const minY = 64, maxY = h - 62, gap = 29;
+      let prev = minY - gap;
+      for (const it of arr) { it.y = Math.max(it.sy, prev + gap); prev = it.y; }
+      if (arr.length && arr[arr.length - 1].y > maxY) {
+        let next = maxY;
+        for (let i = arr.length - 1; i >= 0; i--) {
+          arr[i].y = Math.max(minY, Math.min(arr[i].y, next));
+          next = arr[i].y - gap;
+        }
+      }
+    }
+    solveColumn(left);
+    solveColumn(right);
+
+    const all = [...left, ...right];
+    const pillW = Math.min(235, Math.max(155, w * 0.24));
+    for (const it of all) {
+      const isSel = currentPayload.selectedElementId === it.anchor.id;
+      const pillX = it.isRight ? (w - pillW - 14) : 64;
+      const elbowX = it.isRight ? (pillX - 16) : (pillX + pillW + 16);
+
+      // Elbow SVG leader line
+      const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      poly.setAttribute('points', `${it.sx.toFixed(1)},${it.sy.toFixed(1)} ${elbowX.toFixed(1)},${it.y.toFixed(1)} ${(it.isRight ? pillX : pillX + pillW).toFixed(1)},${it.y.toFixed(1)}`);
+      poly.setAttribute('fill', 'none');
+      poly.setAttribute('stroke', isSel ? '#f59e0b' : (isLight ? 'rgba(71,85,105,0.7)' : 'rgba(148,163,184,0.68)'));
+      poly.setAttribute('stroke-width', isSel ? '2' : '1.25');
+      hudSvg.appendChild(poly);
+
+      // Glowing anchor dot
+      const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      dot.setAttribute('cx', it.sx.toFixed(1));
+      dot.setAttribute('cy', it.sy.toFixed(1));
+      dot.setAttribute('r', isSel ? '4.5' : '3.5');
+      dot.setAttribute('fill', it.anchor.colorHex);
+      dot.setAttribute('stroke', '#ffffff');
+      dot.setAttribute('stroke-width', '1.2');
+      hudSvg.appendChild(dot);
+
+      // Frosted-glass clickable pill
+      const pill = document.createElement('div');
+      pill.className = 'callout-pill' + (isLight ? ' light' : '') + (isSel ? ' selected' : '');
+      pill.style.left = `${pillX}px`;
+      pill.style.top = `${it.y - 12}px`;
+      pill.style.maxWidth = `${pillW}px`;
+      pill.innerHTML = `<span class="pill-dot" style="background:${it.anchor.colorHex}"></span><span class="pill-text">${it.anchor.name}</span><span class="pill-depth">${it.anchor.depthText}</span>`;
+      pill.addEventListener('click', (e) => { e.stopPropagation(); notifyHostSelect(it.anchor.id); });
+      hudLabels.appendChild(pill);
+    }
+  }
+
+  // --- High-Res Combined Snapshot for 4K PNG Export ---
+  window.captureSnapshot = function() {
+    renderer.render(scene, camera);
+    return canvas.toDataURL('image/png');
+  };
+
+  // --- Locked 60-FPS Animation Loop ---
+  let flowPhase = 0;
+  let wavePhase = 0;
+  function animate() {
+    requestAnimationFrame(animate);
+
+    if (currentPayload && currentPayload.turntableAutoRotate && !camState.isDragging) {
+      camState.desiredTheta += 0.006;
+    }
+    updateCameraTransform(false);
+
+    // Animate flow particles along wellbore trajectory
+    if (currentPayload && currentPayload.animateFlow && trajectoryCurve) {
+      flowGroup.visible = true;
+      const perm = (currentPayload.reservoir && currentPayload.reservoir.permeabilityMd) || 150;
+      const speed = 0.0028 * Math.min(2.2, Math.max(0.5, 0.6 + Math.log10(Math.max(1, perm)) * 0.35));
+      flowPhase = (flowPhase + speed) % 1.0;
+      const down = currentPayload.flowDirection === 'InjectionDownward';
+      for (const sp of flowSpheres) {
+        const u = (sp.userData.offset + flowPhase) % 1.0;
+        const pos = trajectoryCurve.getPointAt(down ? u : 1.0 - u);
+        sp.position.copy(pos);
+      }
+    } else {
+      flowGroup.visible = false;
+    }
+
+    // Animate 3D Hydraulic Diffusivity Pressure-Wave Isobars
+    if (currentPayload && currentPayload.showDiffusivityWaves && waveRings.length) {
+      waveGroup.visible = true;
+      const eta = currentPayload.diffusivityFt2Hr || 10000;
+      const riM = currentPayload.radiusOfInvestigationM || 150;
+      const wSpeed = 0.003 * Math.min(2.0, Math.max(0.4, 0.4 + Math.log10(Math.max(10, eta)) * 0.25));
+      wavePhase = (wavePhase + wSpeed) % 1.0;
+      const maxR = Math.min(18.0, Math.max(7.0, 5.5 + Math.log10(Math.max(10, riM)) * 3.8));
+      const cNear = new THREE.Color(0xef4444), cMid = new THREE.Color(0xf59e0b), cFar = new THREE.Color(0x06b6d4);
+
+      for (const ring of waveRings) {
+        const f = (ring.userData.offset + wavePhase) % 1.0;
+        const r = 2.4 + f * (maxR - 2.4);
+        ring.scale.set(r, r, 1);
+        const col = f < 0.45 ? cNear.clone().lerp(cMid, f / 0.45) : cMid.clone().lerp(cFar, (f - 0.45) / 0.55);
+        ring.material.color.copy(col);
+        ring.material.emissive.copy(col);
+        ring.material.opacity = (1.0 - f * 0.78) * 0.82;
+      }
+    } else {
+      waveGroup.visible = false;
+    }
+
+    renderer.render(scene, camera);
+    renderHudOverlay();
+  }
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Notify C# host that Three.js PBR viewport is ready
+  if (window.chrome && window.chrome.webview) {
+    window.chrome.webview.postMessage(JSON.stringify({ type: 'ready' }));
+  }
+
+  animate();
+})();
+</script>
+</body>
+</html>

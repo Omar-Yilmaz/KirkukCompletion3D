@@ -1,0 +1,561 @@
+<Window x:Class="KirkukCompletion3D.App.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        xmlns:views="clr-namespace:KirkukCompletion3D.App.Views"
+        xmlns:controls="clr-namespace:KirkukCompletion3D.App.Controls"
+        Title="Kirkuk 3D Well Completion &amp; Diffusivity Studio v4.0 (PBR) — University of Kirkuk"
+        Width="1560" Height="920" MinWidth="1200" MinHeight="740"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource AppBackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="Segoe UI"
+        KeyDown="OnWindowKeyDown">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="58" />
+            <RowDefinition Height="44" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="30" />
+        </Grid.RowDefinitions>
+
+        <!-- ROW 0: TOP STUDIO HEADER BAR -->
+        <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,0,0,1" Padding="14,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="36" Height="36" CornerRadius="8" Background="#FFFFFF" Padding="3" Margin="0,0,7,0">
+                        <Image Source="{Binding Info.UniversityLogo}" Stretch="Uniform" />
+                    </Border>
+                    <Border Width="36" Height="36" CornerRadius="8" Background="#FFFFFF" Padding="3" Margin="0,0,11,0">
+                        <Image Source="{Binding Info.CollegeLogo}" Stretch="Uniform" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="KIRKUK 3D COMPLETION &amp; DIFFUSIVITY STUDIO"
+                                   FontSize="14" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                        <TextBlock Text="University of Kirkuk — College of Engineering, Petroleum Dept.  •  v4.0 PBR"
+                                   FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center">
+                    <TextBlock Text="{Binding ActivePresetName}" FontSize="13.5" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="{Binding ActivePresetField}" FontSize="10.5"
+                               HorizontalAlignment="Center" Foreground="{DynamicResource AccentBrush}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="Export 4K PNG" Command="{Binding ExportPngCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,6,0" />
+                    <Button Content="CSV Tally" Command="{Binding ExportCsvTallyCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0,0,6,0" />
+                    <Button Content="Theme" Command="{Binding ToggleThemeCommand}" Style="{StaticResource GhostButtonStyle}" Margin="0,0,6,0" />
+                    <Button Content="Info &amp; Credits" Command="{Binding OpenInfoPageCommand}" Style="{StaticResource GhostButtonStyle}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ROW 1: LIVE ENGINEERING TELEMETRY & DIFFUSIVITY KPI STRIP -->
+        <Border Grid.Row="1" Background="{DynamicResource CardBrush}"
+                BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,0,0,1" Padding="14,0">
+            <UniformGrid Rows="1" Columns="6" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="DIFFUSIVITY η: " FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Telemetry.HydraulicDiffusivityFt2PerHr, StringFormat={}{0:N0} ft²/hr}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource SecondaryAccentBrush}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="RADIUS rᵢ(t): " FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Telemetry.RadiusOfInvestigationM, StringFormat={}{0:N1} m}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="EST. PI (J): " FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Telemetry.ProductivityIndexStbPerDayPsi, StringFormat={}{0:N2} STB/d/psi}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="TUBING VOL: " FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Telemetry.TubingCapacityBbl, StringFormat={}{0:N1} bbl}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="ANNULUS VOL: " FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Telemetry.AnnulusCapacityBbl, StringFormat={}{0:N1} bbl}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="EST. BHT: " FontSize="10" FontWeight="Bold" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding Telemetry.BottomholeTemperatureC, StringFormat={}{0:N1} °C}" FontSize="12" FontWeight="SemiBold" Foreground="#10B981" />
+                </StackPanel>
+            </UniformGrid>
+        </Border>
+
+        <!-- ROW 2: MAIN 3-PANE WORKSPACE -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="245" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="405" />
+            </Grid.ColumnDefinitions>
+
+            <!-- LEFT RAIL: 12 IRAQ & KIRKUK PRESETS -->
+            <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,0,1,0" Padding="10">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <TextBlock Text="IRAQ &amp; KIRKUK CASES (12)" Style="{StaticResource EyebrowLabelStyle}" />
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" /><ColumnDefinition Width="6" /><ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" Content="+ Blank" Command="{Binding StartNewCustomDesignCommand}" Style="{StaticResource PrimaryButtonStyle}" Padding="6,6" FontSize="11" />
+                            <Button Grid.Column="2" Content="Clone" Command="{Binding CloneCurrentAsCustomCommand}" Style="{StaticResource GhostButtonStyle}" Padding="6,6" FontSize="11" />
+                        </Grid>
+                    </StackPanel>
+
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" /><ColumnDefinition Width="6" /><ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Button Grid.Column="0" Content="Save JSON" Command="{Binding SaveCustomJsonCommand}" Style="{StaticResource GhostButtonStyle}" FontSize="11" />
+                            <Button Grid.Column="2" Content="Load JSON" Command="{Binding LoadCustomJsonCommand}" Style="{StaticResource GhostButtonStyle}" FontSize="11" />
+                        </Grid>
+                    </StackPanel>
+
+                    <ListBox ItemsSource="{Binding Presets}" SelectedItem="{Binding ActivePreset}"
+                             Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Margin" Value="0,0,0,5" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="Card" Background="{DynamicResource CardBrush}"
+                                                    BorderBrush="{DynamicResource BorderBrushSubtle}"
+                                                    BorderThickness="1" CornerRadius="9" Padding="9,7" Cursor="Hand">
+                                                <ContentPresenter />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                    <Setter TargetName="Card" Property="BorderThickness" Value="1.5" />
+                                                </Trigger>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Card" Property="Background" Value="{DynamicResource CardHoverBrush}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding ShortTitle}" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding FieldName}" FontSize="10"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- CENTER STAGE: ZERO-AIRSPACE DOCKED CONTROLS + WEBVIEW2 THREE.JS PBR + 2D SPLIT SCHEMATIC -->
+            <Grid Grid.Column="1" Background="{DynamicResource ViewportBackgroundBrush}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <DockPanel Grid.Column="0">
+                    <!-- Top 3D Viewport Controls Bar (Docked ABOVE WebView2 so zero airspace overlap!) -->
+                    <Border DockPanel.Dock="Top" Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,0,0,1" Padding="10,7">
+                        <WrapPanel>
+                            <ToggleButton Content="Smart Scale" IsChecked="{Binding SmartScaleEnabled}" Style="{StaticResource PillToggleStyle}" Margin="0,0,5,0" ToolTip="Expands the downhole completion zone for clear inspection" />
+                            <ToggleButton Content="180° Cutaway" IsChecked="{Binding CutawayEnabled}" Style="{StaticResource PillToggleStyle}" Margin="0,0,5,0" />
+                            <ToggleButton Content="HUD Labels" IsChecked="{Binding ShowAllLabels}" Style="{StaticResource PillToggleStyle}" Margin="0,0,5,0" />
+                            <ToggleButton Content="Flow" IsChecked="{Binding AnimateFlow}" Style="{StaticResource PillToggleStyle}" Margin="0,0,5,0" />
+                            <ToggleButton Content="Diffusivity" IsChecked="{Binding ShowDiffusivityWaves}" Style="{StaticResource PillToggleStyle}" Margin="0,0,5,0" />
+                            <ToggleButton Content="2D Split" IsChecked="{Binding ShowSplit2DSchematic}" Style="{StaticResource PillToggleStyle}" Margin="0,0,5,0" />
+                            <ToggleButton Content="360° Spin" IsChecked="{Binding TurntableAutoRotate}" Style="{StaticResource PillToggleStyle}" Margin="0,0,10,0" />
+                            <Button Content="m" Command="{Binding SetUnitCommand}" CommandParameter="Meters" Style="{StaticResource GhostButtonStyle}" Padding="8,5" Margin="0,0,3,0" />
+                            <Button Content="ft" Command="{Binding SetUnitCommand}" CommandParameter="Feet" Style="{StaticResource GhostButtonStyle}" Padding="8,5" />
+                        </WrapPanel>
+                    </Border>
+
+                    <!-- Bottom Camera Presets & Exploded View Bar (Docked BELOW WebView2!) -->
+                    <Border DockPanel.Dock="Bottom" Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,1,0,0" Padding="10,7">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Button Content="Isometric" Command="{Binding RequestCameraCommand}" CommandParameter="Isometric" Style="{StaticResource GhostButtonStyle}" Padding="10,5" Margin="0,0,5,0" />
+                            <Button Content="Front Cutaway" Command="{Binding RequestCameraCommand}" CommandParameter="Front" Style="{StaticResource GhostButtonStyle}" Padding="10,5" Margin="0,0,5,0" />
+                            <Button Content="Pay-Zone Zoom" Command="{Binding RequestCameraCommand}" CommandParameter="Reservoir" Style="{StaticResource GhostButtonStyle}" Padding="10,5" Margin="0,0,5,0" />
+                            <Button Content="Wellhead" Command="{Binding RequestCameraCommand}" CommandParameter="Wellhead" Style="{StaticResource GhostButtonStyle}" Padding="10,5" Margin="0,0,5,0" />
+                            <Button Content="Top-Down" Command="{Binding RequestCameraCommand}" CommandParameter="Top" Style="{StaticResource GhostButtonStyle}" Padding="10,5" Margin="0,0,14,0" />
+                            <TextBlock Text="Explode Strings:" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <Slider Width="110" Minimum="0" Maximum="1" Value="{Binding ExplodedViewFactor}" TickFrequency="0.05" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- GPU-Accelerated Three.js PBR WebGL Viewport (Auto-hidden when Info overlay opens!) -->
+                    <wv2:WebView2 x:Name="WebViewport"
+                                  Visibility="{Binding IsInfoPageOpen, Converter={StaticResource InvBoolToVis}}" />
+                </DockPanel>
+
+                <!-- Synced 2D Engineering Schematic Split Pane -->
+                <Border Grid.Column="1" Width="205"
+                        Visibility="{Binding ShowSplit2DSchematic, Converter={StaticResource BoolToVis}}"
+                        BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1,0,0,0">
+                    <controls:WellSchematic2DControl x:Name="Schematic2D" />
+                </Border>
+            </Grid>
+
+            <!-- RIGHT INSPECTOR: 4 TABS -->
+            <Border Grid.Column="2" Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1,0,0,0" Padding="10">
+                <TabControl>
+                    <!-- TAB 1: FULL POWER-USER ELEMENT EDITOR -->
+                    <TabItem Header="Elements">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,6,4,0">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" /><ColumnDefinition Width="4" />
+                                        <ColumnDefinition Width="*" /><ColumnDefinition Width="4" />
+                                        <ColumnDefinition Width="*" /><ColumnDefinition Width="4" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0" Content="Show All" Command="{Binding ShowAllElementsCommand}" Style="{StaticResource GhostButtonStyle}" Padding="4,5" FontSize="10.5" />
+                                    <Button Grid.Column="2" Content="Reset Col" Command="{Binding ResetAllColorsCommand}" Style="{StaticResource GhostButtonStyle}" Padding="4,5" FontSize="10.5" />
+                                    <Button Grid.Column="4" Content="Duplicate" Command="{Binding DuplicateSelectedElementCommand}" Style="{StaticResource GhostButtonStyle}" Padding="4,5" FontSize="10.5" />
+                                    <Button Grid.Column="6" Content="Focus 3D" Command="{Binding FocusSelectedElementCommand}" Style="{StaticResource PrimaryButtonStyle}" Padding="4,5" FontSize="10.5" />
+                                </Grid>
+
+                                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10"
+                                        Visibility="{Binding SelectedElement, Converter={StaticResource NullToVis}}">
+                                    <StackPanel DataContext="{Binding SelectedElement}">
+                                        <DockPanel Margin="0,0,0,4">
+                                            <TextBlock Text="ELEMENT INSPECTOR (FULL CONTROL)" Style="{StaticResource EyebrowLabelStyle}" Margin="0" VerticalAlignment="Center" />
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Content="▲" Command="{Binding DataContext.MoveSelectedElementUpCommand, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource GhostButtonStyle}" Padding="6,2" FontSize="10" Margin="0,0,3,0" ToolTip="Move Up" />
+                                                <Button Content="▼" Command="{Binding DataContext.MoveSelectedElementDownCommand, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource GhostButtonStyle}" Padding="6,2" FontSize="10" Margin="0,0,3,0" ToolTip="Move Down" />
+                                                <Button Content="✕" Command="{Binding DataContext.RemoveSelectedElementCommand, RelativeSource={RelativeSource AncestorType=Window}}" Style="{StaticResource GhostButtonStyle}" Padding="6,2" FontSize="10" ToolTip="Remove Element" />
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,0,0,6" FontWeight="SemiBold" />
+
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                            <ComboBox Grid.Column="0" ItemsSource="{Binding DataContext.AllElementKinds, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                      SelectedItem="{Binding Kind}" Padding="6,4" Margin="0,0,8,0" />
+                                            <CheckBox Grid.Column="1" Content="Cutaway Slice" IsChecked="{Binding CutawayEligible}"
+                                                      Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" />
+                                        </Grid>
+
+                                        <ItemsControl ItemsSource="{Binding DataContext.QuickColorSwatches, RelativeSource={RelativeSource AncestorType=Window}}" Margin="0,0,0,5">
+                                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Command="{Binding DataContext.ApplySwatchColorCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}" Width="21" Height="21" Margin="0,0,4,4" Cursor="Hand" BorderThickness="0">
+                                                        <Button.Template>
+                                                            <ControlTemplate TargetType="Button">
+                                                                <Border Background="{Binding Converter={StaticResource HexToBrush}}" CornerRadius="5" BorderBrush="#FFFFFF" BorderThickness="1" />
+                                                            </ControlTemplate>
+                                                        </Button.Template>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <Grid Margin="0,0,0,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="28" /><ColumnDefinition Width="*" /><ColumnDefinition Width="6" />
+                                                <ColumnDefinition Width="16" /><ColumnDefinition Width="52" />
+                                                <ColumnDefinition Width="16" /><ColumnDefinition Width="52" />
+                                                <ColumnDefinition Width="16" /><ColumnDefinition Width="52" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" Width="22" Height="22" CornerRadius="5" Background="{Binding ColorHex, Converter={StaticResource HexToBrush}}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1" />
+                                            <TextBox Grid.Column="1" Text="{Binding ColorHex, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" FontSize="11" />
+                                            <TextBlock Grid.Column="3" Text="R" FontSize="10" Foreground="#EF4444" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                            <Slider Grid.Column="4" Minimum="0" Maximum="255" Value="{Binding ColorR}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="5" Text="G" FontSize="10" Foreground="#10B981" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                            <Slider Grid.Column="6" Minimum="0" Maximum="255" Value="{Binding ColorG}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="7" Text="B" FontSize="10" Foreground="#3B82F6" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                                            <Slider Grid.Column="8" Minimum="0" Maximum="255" Value="{Binding ColorB}" VerticalAlignment="Center" />
+                                        </Grid>
+
+                                        <DockPanel Margin="0,0,0,6">
+                                            <TextBlock Text="Opacity" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <Slider Minimum="0.15" Maximum="1.0" Value="{Binding Opacity}" TickFrequency="0.05" />
+                                        </DockPanel>
+
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="5" /><ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="5" /><ColumnDefinition Width="*" /><ColumnDefinition Width="5" /><ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0"><TextBlock Text="Top" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBox Text="{Binding TopDepthDisplay, UpdateSourceTrigger=LostFocus}" Style="{StaticResource ModernTextBoxStyle}" /></StackPanel>
+                                            <StackPanel Grid.Column="2"><TextBlock Text="Bottom" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBox Text="{Binding BottomDepthDisplay, UpdateSourceTrigger=LostFocus}" Style="{StaticResource ModernTextBoxStyle}" /></StackPanel>
+                                            <StackPanel Grid.Column="4"><TextBlock Text="OD (in)" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBox Text="{Binding OuterDiameterInches, UpdateSourceTrigger=LostFocus}" Style="{StaticResource ModernTextBoxStyle}" /></StackPanel>
+                                            <StackPanel Grid.Column="6"><TextBlock Text="ID (in)" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBox Text="{Binding InnerDiameterInches, UpdateSourceTrigger=LostFocus}" Style="{StaticResource ModernTextBoxStyle}" /></StackPanel>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,6">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="6" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0"><TextBlock Text="Radial Offset (in)" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBox Text="{Binding RadialOffsetInches, UpdateSourceTrigger=LostFocus}" Style="{StaticResource ModernTextBoxStyle}" /></StackPanel>
+                                            <StackPanel Grid.Column="2"><TextBlock Text="Offset Angle (°)" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBox Text="{Binding RadialOffsetAngleDeg, UpdateSourceTrigger=LostFocus}" Style="{StaticResource ModernTextBoxStyle}" /></StackPanel>
+                                        </Grid>
+
+                                        <TextBox Text="{Binding Description, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" TextWrapping="Wrap" MinHeight="36" />
+                                    </StackPanel>
+                                </Border>
+
+                                <ListBox ItemsSource="{Binding Elements}" SelectedItem="{Binding SelectedElement}"
+                                         Background="Transparent" BorderThickness="0" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                            <Setter Property="Padding" Value="0" />
+                                            <Setter Property="Margin" Value="0,0,0,4" />
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <Border x:Name="Row" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="1" CornerRadius="8" Padding="8,5">
+                                                            <ContentPresenter />
+                                                        </Border>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsSelected" Value="True">
+                                                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="14" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Width="11" Height="11" CornerRadius="3" Background="{Binding ColorHex, Converter={StaticResource HexToBrush}}" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="1" Margin="7,0,4,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding DepthBadge}" FontSize="9.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </StackPanel>
+                                                <CheckBox Grid.Column="2" Content="3D" IsChecked="{Binding IsVisible}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" VerticalAlignment="Center" Margin="0,0,5,0" />
+                                                <CheckBox Grid.Column="3" Content="Lbl" IsChecked="{Binding ShowLabel}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" VerticalAlignment="Center" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- TAB 2: ROCK & DIFFUSIVITY -->
+                    <TabItem Header="Rock &amp; Diffusivity">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,6,4,0">
+                            <StackPanel>
+                                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="PRODUCING LAYER ROCK &amp; PETROPHYSICS" Style="{StaticResource EyebrowLabelStyle}" />
+                                        <ComboBox ItemsSource="{Binding RockTypes}" SelectedItem="{Binding SelectedRockType}" Padding="8,6" Margin="0,0,0,8" />
+
+                                        <DockPanel Margin="0,0,0,2">
+                                            <TextBlock Text="Porosity φ (%)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding PorosityPercent, StringFormat={}{0:N1} %}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                                        </DockPanel>
+                                        <Slider Minimum="2" Maximum="38" Value="{Binding PorosityPercent}" TickFrequency="0.5" Margin="0,0,0,8" />
+
+                                        <DockPanel Margin="0,0,0,2">
+                                            <TextBlock Text="Permeability k (mD)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding PermeabilityMd, StringFormat={}{0:N1} mD}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource SecondaryAccentBrush}" />
+                                        </DockPanel>
+                                        <Slider Minimum="1" Maximum="2000" Value="{Binding PermeabilityMd}" TickFrequency="5" Margin="0,0,0,8" />
+
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0"><TextBlock Text="Viscosity μ (cP)" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBox Text="{Binding ViscosityCp, UpdateSourceTrigger=LostFocus}" Style="{StaticResource ModernTextBoxStyle}" /></StackPanel>
+                                            <StackPanel Grid.Column="2"><TextBlock Text="Compressibility cₜ (×10⁻⁶/psi)" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBox Text="{Binding TotalCompressibilityMicroPsi, UpdateSourceTrigger=LostFocus}" Style="{StaticResource ModernTextBoxStyle}" /></StackPanel>
+                                        </Grid>
+
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0"><TextBlock Text="Reservoir Pr (psi)" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBox Text="{Binding ReservoirPressurePsi, UpdateSourceTrigger=LostFocus}" Style="{StaticResource ModernTextBoxStyle}" /></StackPanel>
+                                            <StackPanel Grid.Column="2"><TextBlock Text="Flowing Pwf (psi)" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBox Text="{Binding FlowingBhpPsi, UpdateSourceTrigger=LostFocus}" Style="{StaticResource ModernTextBoxStyle}" /></StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardBorderStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="HYDRAULIC DIFFUSIVITY (η) &amp; RADIUS OF INVESTIGATION" Style="{StaticResource EyebrowLabelStyle}" />
+                                        <DockPanel Margin="0,0,0,2">
+                                            <TextBlock Text="Transient Flow Time t (hours)" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding DiffusivityTimeHours, StringFormat={}{0:N0} hr}" FontSize="11.5" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                                        </DockPanel>
+                                        <Slider Minimum="1" Maximum="720" Value="{Binding DiffusivityTimeHours}" TickFrequency="1" Margin="0,0,0,8" />
+
+                                        <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Telemetry.DiffusivityRegimeLabel}" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource SecondaryAccentBrush}" />
+                                                <TextBlock FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,3,0,0">
+                                                    <Run Text="η = " /><Run Text="{Binding Telemetry.HydraulicDiffusivityFt2PerHr, Mode=OneWay, StringFormat={}{0:N1}}" FontWeight="SemiBold" /><Run Text=" ft²/hr  (" /><Run Text="{Binding Telemetry.HydraulicDiffusivityM2PerSec, Mode=OneWay, StringFormat={}{0:N4}}" /><Run Text=" m²/s)" />
+                                                </TextBlock>
+                                                <TextBlock FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,2,0,0">
+                                                    <Run Text="rᵢ(t) = " /><Run Text="{Binding Telemetry.RadiusOfInvestigationFt, Mode=OneWay, StringFormat={}{0:N1}}" FontWeight="SemiBold" /><Run Text=" ft  (" /><Run Text="{Binding Telemetry.RadiusOfInvestigationM, Mode=OneWay, StringFormat={}{0:N1}}" /><Run Text=" m)" />
+                                                </TextBlock>
+                                                <TextBlock FontSize="11" Foreground="#10B981" Margin="0,2,0,0">
+                                                    <Run Text="Est. Flow Rate Qo ≈ " /><Run Text="{Binding Telemetry.EstimatedRateStbPerDay, Mode=OneWay, StringFormat={}{0:N0}}" FontWeight="Bold" /><Run Text=" STB/day" />
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <controls:PressureProfileChart x:Name="DiffusivityChart" Height="155" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- TAB 3: FULL WELL BUILDER, TRAJECTORY & CLEARANCE -->
+                    <TabItem Header="Builder &amp; Depths">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,6,4,0">
+                            <StackPanel>
+                                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="WELL IDENTITY, TRAJECTORY &amp; FLOW" Style="{StaticResource EyebrowLabelStyle}" />
+                                        <TextBlock Text="Well / Completion Name" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <TextBox Text="{Binding ActivePresetName, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,2,0,6" />
+                                        <TextBlock Text="Field / Location" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <TextBox Text="{Binding ActivePresetField, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,2,0,6" />
+
+                                        <TextBlock Text="Flow Direction" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <ComboBox ItemsSource="{Binding FlowModes}" SelectedItem="{Binding ActiveFlowDirection}" Padding="6,4" Margin="0,2,0,8" />
+
+                                        <DockPanel Margin="0,0,0,2">
+                                            <TextBlock Text="Horizontal Lateral Length (0 = Vertical)" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding HorizontalLateralMeters, StringFormat={}{0:N0} m}" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource AccentBrush}" />
+                                        </DockPanel>
+                                        <Slider Minimum="0" Maximum="1000" Value="{Binding HorizontalLateralMeters}" TickFrequency="50" Margin="0,0,0,8" />
+
+                                        <TextBlock FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}">
+                                            <Run Text="Total Measured Depth (" /><Run Text="{Binding UnitLabel, Mode=OneWay}" /><Run Text=")" />
+                                        </TextBlock>
+                                        <TextBox Text="{Binding TotalDepthDisplay, UpdateSourceTrigger=LostFocus}" Style="{StaticResource ModernTextBoxStyle}" Margin="0,2,0,6" />
+
+                                        <Grid Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0"><TextBlock Text="Reservoir Top" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBox Text="{Binding ReservoirTopDisplay, UpdateSourceTrigger=LostFocus}" Style="{StaticResource ModernTextBoxStyle}" /></StackPanel>
+                                            <StackPanel Grid.Column="2"><TextBlock Text="Reservoir Bottom" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" /><TextBox Text="{Binding ReservoirBottomDisplay, UpdateSourceTrigger=LostFocus}" Style="{StaticResource ModernTextBoxStyle}" /></StackPanel>
+                                        </Grid>
+
+                                        <TextBlock Text="3D Radial Scale (Wellbore Width)" FontSize="10.5" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <Slider Minimum="0.7" Maximum="2.6" Value="{Binding RadialMagnification}" TickFrequency="0.1" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="ADD ANY DOWNHOLE ELEMENT (ALL 30 TYPES)" Style="{StaticResource EyebrowLabelStyle}" />
+                                        <ComboBox ItemsSource="{Binding AllElementKinds}" SelectedItem="{Binding SelectedToolboxKind}" Margin="0,0,0,8" Padding="8,6" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                            <Button Grid.Column="0" Content="+ Add to Well" Command="{Binding AddToolboxElementCommand}" Style="{StaticResource PrimaryButtonStyle}" />
+                                            <Button Grid.Column="2" Content="Remove Selected" Command="{Binding RemoveSelectedElementCommand}" Style="{StaticResource GhostButtonStyle}" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource CardBorderStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="MECHANICAL CLEARANCE CHECKS" Style="{StaticResource EyebrowLabelStyle}" />
+                                        <ItemsControl ItemsSource="{Binding ValidationWarnings}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{Binding Severity, Converter={StaticResource SeverityToBrush}}" BorderThickness="1.5" CornerRadius="7" Padding="8,6" Margin="0,0,0,6">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding ElementName}" FontSize="11" FontWeight="Bold" Foreground="{Binding Severity, Converter={StaticResource SeverityToBrush}}" />
+                                                            <TextBlock Text="{Binding Message}" FontSize="10.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="All clearance &amp; depth checks passed." FontSize="11" Foreground="#10B981"
+                                                   Visibility="{Binding ValidationWarnings.Count, Converter={StaticResource ZeroToVis}}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- TAB 4: FIELD NOTES -->
+                    <TabItem Header="Field Notes">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="0,6,4,0">
+                            <StackPanel>
+                                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="COMPLETION OVERVIEW" Style="{StaticResource EyebrowLabelStyle}" />
+                                        <TextBlock Text="{Binding ActivePreset.Name}" FontSize="14" FontWeight="Bold" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,0,0,6" />
+                                        <TextBlock Text="{Binding ActivePreset.Description}" FontSize="12" LineHeight="18.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
+                                    <StackPanel>
+                                        <TextBlock Text="FORMATION &amp; FIELD ENGINEERING NOTES" Style="{StaticResource EyebrowLabelStyle}" />
+                                        <TextBlock Text="{Binding ActivePreset.FormationSummary}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryAccentBrush}" Margin="0,0,0,6" />
+                                        <TextBlock Text="{Binding ActivePreset.EngineeringNotes}" FontSize="11.5" LineHeight="18.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    </StackPanel>
+                                </Border>
+                                <Border Style="{StaticResource CardBorderStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="VERIFIED SOURCE CITATION" Style="{StaticResource EyebrowLabelStyle}" />
+                                        <TextBlock Text="{Binding ActivePreset.ReferenceCitation}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+                </TabControl>
+            </Border>
+
+            <!-- OVERLAY: INFO & CREDITS PAGE -->
+            <Border Grid.ColumnSpan="3" Visibility="{Binding IsInfoPageOpen, Converter={StaticResource BoolToVis}}"
+                    Background="{DynamicResource AppBackgroundBrush}">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" Padding="24,10" Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,0,0,1">
+                        <Button Content="← Back to 3D Completion Studio" Command="{Binding OpenInfoPageCommand}"
+                                Style="{StaticResource PrimaryButtonStyle}" HorizontalAlignment="Left" />
+                    </Border>
+                    <views:InfoView DataContext="{Binding Info}" />
+                </DockPanel>
+            </Border>
+        </Grid>
+
+        <!-- ROW 3: BOTTOM STATUS BAR -->
+        <Border Grid.Row="3" Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrushSubtle}" BorderThickness="0,1,0,0" Padding="14,0">
+            <DockPanel VerticalAlignment="Center">
+                <TextBlock DockPanel.Dock="Right"
+                           Text="Left-Drag: Orbit  •  Right-Drag: Pan  •  Scroll: Zoom  •  Click Pipe/Label: Select  •  [C] Cutaway [L] Labels [F] Flow [D] Diffusivity [T] Spin [R] Reset"
+                           FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Text="{Binding StatusBanner}" FontSize="11" Foreground="{DynamicResource TextPrimaryBrush}" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

@@ -1,0 +1,134 @@
+<UserControl x:Class="KirkukCompletion3D.App.Views.InfoView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="{DynamicResource AppBackgroundBrush}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="36,28">
+        <StackPanel MaxWidth="920" HorizontalAlignment="Center">
+
+            <!-- Institutional Crest Header with All 3 Logos -->
+            <Border Style="{StaticResource CardBorderStyle}" Padding="28" Margin="0,0,0,20">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="120" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- University of Kirkuk Logo (Left) -->
+                    <Border Grid.Column="0" Width="104" Height="104" CornerRadius="12"
+                            Background="#FFFFFF" Padding="6" VerticalAlignment="Center" HorizontalAlignment="Left">
+                        <Image Source="{Binding UniversityLogo}" Stretch="Uniform" />
+                    </Border>
+
+                    <!-- Centered Institutional Titles -->
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16,0">
+                        <TextBlock Text="REPUBLIC OF IRAQ  •  MINISTRY OF HIGHER EDUCATION"
+                                   FontSize="10.5" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource AccentBrush}"
+                                   HorizontalAlignment="Center" Margin="0,0,0,4" />
+                        <TextBlock Text="{Binding UniversityName}"
+                                   FontSize="26" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="{Binding CollegeName}"
+                                   FontSize="14.5" FontWeight="Medium"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   HorizontalAlignment="Center" Margin="0,4,0,0" />
+                    </StackPanel>
+
+                    <!-- College of Engineering + mjlis.png Logos (Right) -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Width="96" Height="96" CornerRadius="12" Background="#FFFFFF" Padding="6"
+                                Margin="0,0,10,0"
+                                Visibility="{Binding HasMajlisLogo, Converter={StaticResource BoolToVis}}">
+                            <Image Source="{Binding MajlisLogo}" Stretch="Uniform" />
+                        </Border>
+                        <Border Width="104" Height="104" CornerRadius="12" Background="#FFFFFF" Padding="6">
+                            <Image Source="{Binding CollegeLogo}" Stretch="Uniform" />
+                        </Border>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Presented To Card -->
+            <Border Style="{StaticResource CardBorderStyle}" Padding="24" Margin="0,0,0,20">
+                <StackPanel HorizontalAlignment="Center">
+                    <TextBlock Text="PRESENTED TO" Style="{StaticResource EyebrowLabelStyle}" HorizontalAlignment="Center" />
+                    <TextBlock Text="{Binding PresentedTo}"
+                               FontSize="24" FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="Department of Petroleum Engineering — College of Engineering, University of Kirkuk"
+                               FontSize="12.5" Foreground="{DynamicResource TextSecondaryBrush}"
+                               HorizontalAlignment="Center" Margin="0,4,0,0" />
+                </StackPanel>
+            </Border>
+
+            <!-- Developers & Students Two-Column Cards -->
+            <Grid Margin="0,0,0,20">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Developers -->
+                <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}" Padding="22">
+                    <StackPanel>
+                        <TextBlock Text="SOFTWARE DEVELOPERS" Style="{StaticResource EyebrowLabelStyle}" />
+                        <ItemsControl ItemsSource="{Binding Developers}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource SurfaceBrush}"
+                                            BorderBrush="{DynamicResource BorderBrushSubtle}"
+                                            BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,8">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Width="9" Height="9" Fill="{DynamicResource AccentBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding}" FontSize="15" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- Students -->
+                <Border Grid.Column="2" Style="{StaticResource CardBorderStyle}" Padding="22">
+                    <StackPanel>
+                        <TextBlock Text="PETROLEUM ENGINEERING STUDENTS" Style="{StaticResource EyebrowLabelStyle}" />
+                        <ItemsControl ItemsSource="{Binding Students}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource SurfaceBrush}"
+                                            BorderBrush="{DynamicResource BorderBrushSubtle}"
+                                            BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,8">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Width="9" Height="9" Fill="{DynamicResource SecondaryAccentBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding}" FontSize="14.5" FontWeight="Medium"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Scope & Technical Metadata -->
+            <Border Style="{StaticResource CardBorderStyle}" Padding="22">
+                <StackPanel>
+                    <TextBlock Text="ABOUT THIS ENGINEERING STUDIO" Style="{StaticResource EyebrowLabelStyle}" />
+                    <TextBlock Text="{Binding AppSummary}"
+                               TextWrapping="Wrap" FontSize="13.5" LineHeight="21"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                    <TextBlock Text="Note: Place mjlis.png in the application directory (next to KirkukCompletion3D.exe) to display the additional college emblem automatically. Official uok_logo.png and coe_logo.png are pre-bundled."
+                               TextWrapping="Wrap" FontSize="11.5" Margin="0,12,0,0"
+                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

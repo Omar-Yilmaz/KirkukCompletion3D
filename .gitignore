@@ -1,0 +1,29 @@
+# .NET / Visual Studio build outputs & caches
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.cache
+TestResults/
+
+# Packaged outputs, installers & WebView2 runtime profiles
+dist/
+publish/
+release/
+*.WebView2/
+*.exe
+*.msi
+*.pdb
+*.nupkg
+
+# Secrets, local references & PDFs (NEVER commit)
+.env
+.env.*
+*.pdf
+_local_refs/
+
+# OS & logs
+.DS_Store
+Thumbs.db
+*.log
