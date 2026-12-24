@@ -26,3 +26,9 @@ dotnet restore; dotnet test; dotnet run --project .\src\KirkukCompletion3D.App
 5. Nahr Umr Formation Sand Management Case Study, Southern Iraq (JPRS, 2025). https://iasj.mohesr.gov.iq/journals/uploads/2025/03/25/872042bae33a2deaab6bb11453b06f7f.pdf
 6. Optimization of Drilling Well Design: A Review (IJCPE, 2022). https://ijcpe.uobaghdad.edu.iq/index.php/ijcpe/article/download/907/817/3354
 7. Well Test Analysis of Naturally Fractured Reservoirs — Hydraulic Diffusivity (OnePetro / SPE). https://onepetro.org/FE/article/2/03/239/73689/Well-Test-Analysis-of-Naturally-Fractured
+
+---
+
+## License
+
+Licensed under the [MIT License](./LICENSE).
